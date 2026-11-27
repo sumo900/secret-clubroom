@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>The Door</title>
 <!--
-  Everything sits in the repo root next to this file:
-    index.html  closed_door.jpg  open_door.mp4  ambient.m4a  woosh.opus
+  Everything sits in the folder next to this file (or adjust MODEL_URL to './my_model/'):
+    door.html  door.jpg  door.mp4  ambient.m4a  whoosh.mp3
     model.json  metadata.json  weights.bin        <- Teachable Machine audio export
   door.jpg must be the exact first frame of door.mp4 (same resolution / aspect ratio).
 -->
@@ -22,27 +22,28 @@
   #fade.clear{opacity:0}
   #flash{background:#fff;opacity:0;transition:opacity .7s ease-in}
   #flash.on{opacity:1}
+  #dbg{position:fixed;left:8px;top:8px;z-index:9;max-width:90vw;padding:6px 10px;font:12px/1.5 monospace;color:#bfe;background:rgba(0,0,0,.75);white-space:pre-wrap;pointer-events:none}
 </style>
 </head>
 <body>
 
-<img id="still" src="closed_door.jpg" alt="A great arched door set in a stone wall">
-<video id="vid" src="open_door.mp4" muted playsinline preload="auto"></video>
+<img id="still" src="door.jpg" alt="A great arched door set in a stone wall">
+<video id="vid" src="door.mp4" muted playsinline preload="auto"></video>
 <div id="flash"></div>
 <div id="fade"></div>
 
 <script>
 /* ===== SETTINGS ===== */
 const CONFIG = {
-  STILL: 'closed_door.jpg',
-  VIDEO: 'open_door.mp4',
+  STILL: 'door.jpg',
+  VIDEO: 'door.mp4',
   AMBIENT: 'ambient.m4a',
-  WHOOSH: 'woosh.opus',
+  WHOOSH: 'whoosh.mp3',
   AMBIENT_VOLUME: 0.5,
   WHOOSH_VOLUME: 1,
   WHOOSH_AT: 2,                  // seconds into the video
-  MODEL_URL: 'https://github.com/sumo900/secret-clubroom/blob/main/',               // folder holding model.json + metadata.json + weights.bin
-  KNOCK_LABEL: 'Class 2',          // exact class name of the knock in your Teachable Machine project
+  MODEL_URL: './',               // use './my_model/' if files are inside a my_model subfolder
+  KNOCK_LABEL: 'Knock',          // exact class name of the knock in your Teachable Machine project
   THRESHOLD: 0.96,               // 96% confidence
   NEXT_PAGE: 'common-room.html',
   DEBUG_OPEN_KEY: 'o'            // press to trigger the video without the model; set to null when done
@@ -70,50 +71,98 @@ function fadeAudio(a, to, ms) {
 /* ===== ambient music (retried on first interaction if the browser blocks autoplay) ===== */
 let ambientOn = false;
 function startAmbient() {
-  if (ambientOn || ambient.ended) return;
-  ambient.play()
-    .then(() => {
-      ambientOn = true;
-      fadeAudio(ambient, CONFIG.AMBIENT_VOLUME, 3000);
-      if (typeof log === 'function') log('ambient started');
-    })
-    .catch(err => {
-      if (typeof log === 'function') log('ambient error: ' + err.name + ' - ' + err.message);
-    });
+  if (ambientOn) return;
+  ambient.play().then(() => {
+    ambientOn = true;
+    fadeAudio(ambient, CONFIG.AMBIENT_VOLUME, 3000);
+    log('ambient started');
+  }).catch(err => {
+    log('ambient blocked/failed: ' + err.name + ' - ' + err.message);
+  });
 }
-  
+
 /* ===== knock recognition (Teachable Machine audio model) ===== */
+// Open the page with ?debug (e.g. door.html?debug) to see step logs and live class scores.
+const DEBUG = new URLSearchParams(location.search).has('debug');
+const dbg = document.createElement('div'), dbgLog = document.createElement('div'), dbgLive = document.createElement('div');
+if (DEBUG) { dbg.id = 'dbg'; dbg.append(dbgLog, dbgLive); document.body.appendChild(dbg); }
+const log = m => { console.log('[door]', m); dbgLog.textContent += m + '\n'; };
+
+async function createModel() {
+  const baseUrl = new URL(CONFIG.MODEL_URL, window.location.href).href;
+  const checkpointURL = new URL('model.json', baseUrl).href;
+  const metadataURL = new URL('metadata.json', baseUrl).href;
+
+  log('loading model from ' + baseUrl + ' ...');
+  const recognizer = speechCommands.create(
+    'BROWSER_FFT',
+    undefined,
+    checkpointURL,
+    metadataURL
+  );
+  await recognizer.ensureModelLoaded();
+  return recognizer;
+}
+
 let rec, listening = false;
 async function startListening() {
   if (listening) return;
-  if (typeof speechCommands === 'undefined') return console.warn('Teachable Machine libraries failed to load.');
   listening = true;
   try {
-    rec = speechCommands.create('BROWSER_FFT', undefined, CONFIG.MODEL_URL + 'model.json', CONFIG.MODEL_URL + 'metadata.json');
-    await rec.ensureModelLoaded();
-    const labels = rec.wordLabels(), idx = labels.indexOf(CONFIG.KNOCK_LABEL);
-    if (idx < 0) { listening = false; return console.warn(`Label "${CONFIG.KNOCK_LABEL}" not in model. Labels:`, labels); }
-    await rec.listen(r => { if (r.scores[idx] > CONFIG.THRESHOLD) playDoor(); },
-                     { includeSpectrogram: false, invokeCallbackOnNoiseAndUnknown: true, overlapFactor: .5 });
-  } catch (e) { listening = false; console.warn('Microphone / model error:', e); }
+    if (typeof speechCommands === 'undefined') throw new Error('speech-commands library did not load');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('no microphone API: page must be served over https or localhost');
+    }
+
+    rec = await createModel();
+    const classLabels = rec.wordLabels();
+    const idx = classLabels.indexOf(CONFIG.KNOCK_LABEL);
+    log('model labels: ' + classLabels.join(' | '));
+    if (idx < 0) throw new Error(`class "${CONFIG.KNOCK_LABEL}" is not one of the labels above; fix KNOCK_LABEL`);
+
+    log('requesting microphone & listening...');
+    await rec.listen(result => {
+      const scores = result.scores;
+      const sc = scores[idx];
+      if (DEBUG) {
+        dbgLive.textContent = classLabels
+          .map((label, i) => `${label}: ${(scores[i] * 100).toFixed(0)}%`)
+          .join(' | ');
+      }
+      if (sc > CONFIG.THRESHOLD) playDoor();
+    }, {
+      includeSpectrogram: false,
+      invokeCallbackOnNoiseAndUnknown: true,
+      overlapFactor: 0.5
+    });
+    log('listening.');
+  } catch (e) {
+    listening = false;
+    log('ERROR: ' + (e.message || e));
+  }
 }
 
 /* ===== door video: starts on the same frame as the still ===== */
 let played = false, whooshed = false;
 function playDoor() {
   if (played) return; played = true;
-  try { rec && rec.stopListening(); } catch (e) {}
+  if (rec && typeof rec.isListening === 'function' && rec.isListening()) {
+    Promise.resolve(rec.stopListening()).catch(() => {});
+  }
   vid.addEventListener('playing', () => {
     const show = () => vid.classList.add('show');
     'requestVideoFrameCallback' in vid ? vid.requestVideoFrameCallback(show) : requestAnimationFrame(show);
-    (function watch() {                                   // whoosh at WHOOSH_AT seconds of video time
+    (function watch() {
       if (!whooshed && vid.currentTime >= CONFIG.WHOOSH_AT) { whooshed = true; whoosh.play().catch(() => {}); }
       if (!vid.ended) requestAnimationFrame(watch);
     })();
   }, { once: true });
-  vid.play().catch(e => console.warn('Video failed to play:', e));
+  vid.play().catch(err => {
+    console.warn('Video failed to play:', err);
+    log('Video error: ' + err.name + ' - ' + err.message);
+  });
 }
-vid.addEventListener('ended', () => {                     // last frame is the blinding light: finish it to pure white, then go
+vid.addEventListener('ended', () => {
   $('flash').classList.add('on'); fadeAudio(ambient, 0, 700);
   setTimeout(() => { location.href = CONFIG.NEXT_PAGE; }, 800);
 });
@@ -121,11 +170,10 @@ vid.addEventListener('ended', () => {                     // last frame is the b
 /* ===== boot ===== */
 startAmbient(); startListening();
 
-// Browsers may hold back sound / microphone until the visitor has touched the page once; retry then.
 const unlock = () => {
   ['pointerdown', 'keydown', 'touchstart'].forEach(t => removeEventListener(t, unlock));
   startAmbient(); startListening();
-  whoosh.muted = true;                                    // prime the whoosh so it can play later without a gesture
+  whoosh.muted = true;
   whoosh.play().then(() => { whoosh.pause(); whoosh.currentTime = 0; whoosh.muted = false; }).catch(() => { whoosh.muted = false; });
 };
 ['pointerdown', 'keydown', 'touchstart'].forEach(t => addEventListener(t, unlock));
