@@ -35,15 +35,15 @@
 <script>
 /* ===== SETTINGS ===== */
 const CONFIG = {
-  STILL: 'door.jpg',
-  VIDEO: 'door.mp4',
+  STILL: 'closed_door.jpg',
+  VIDEO: 'open_door.mp4',
   AMBIENT: 'ambient.m4a',
-  WHOOSH: 'whoosh.mp3',
+  WHOOSH: 'woosh.opus',
   AMBIENT_VOLUME: 0.5,
   WHOOSH_VOLUME: 1,
   WHOOSH_AT: 2,                  // seconds into the video
   MODEL_URL: './',               // use './my_model/' if files are inside a my_model subfolder
-  KNOCK_LABEL: 'Knock',          // exact class name of the knock in your Teachable Machine project
+  KNOCK_LABEL: 'Class 2',          // exact class name of the knock in your Teachable Machine project
   THRESHOLD: 0.96,               // 96% confidence
   NEXT_PAGE: 'common-room.html',
   DEBUG_OPEN_KEY: 'o'            // press to trigger the video without the model; set to null when done
