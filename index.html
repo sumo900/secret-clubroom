@@ -6,7 +6,7 @@
 <title>The Door</title>
 <!--
   Everything sits in the repo root next to this file:
-    door.html  door.jpg  door.mp4  ambient.mp3  whoosh.mp3
+    index.html  closed_door.jpg  open_door.mp4  ambient.m4a  woosh.opus
     model.json  metadata.json  weights.bin        <- Teachable Machine audio export
   door.jpg must be the exact first frame of door.mp4 (same resolution / aspect ratio).
 -->
@@ -26,8 +26,8 @@
 </head>
 <body>
 
-<img id="still" src="door.jpg" alt="A great arched door set in a stone wall">
-<video id="vid" src="door.mp4" muted playsinline preload="auto"></video>
+<img id="still" src="closed_door.jpg" alt="A great arched door set in a stone wall">
+<video id="vid" src="open_door.mp4" muted playsinline preload="auto"></video>
 <div id="flash"></div>
 <div id="fade"></div>
 
@@ -36,13 +36,13 @@
 const CONFIG = {
   STILL: 'door.jpg',
   VIDEO: 'door.mp4',
-  AMBIENT: 'ambient.mp3',
-  WHOOSH: 'whoosh.mp3',
+  AMBIENT: 'ambient.m4a',
+  WHOOSH: 'woosh.opus',
   AMBIENT_VOLUME: 0.5,
   WHOOSH_VOLUME: 1,
   WHOOSH_AT: 2,                  // seconds into the video
   MODEL_URL: './',               // folder holding model.json + metadata.json + weights.bin
-  KNOCK_LABEL: 'Knock',          // exact class name of the knock in your Teachable Machine project
+  KNOCK_LABEL: 'Class 2',          // exact class name of the knock in your Teachable Machine project
   THRESHOLD: 0.96,               // 96% confidence
   NEXT_PAGE: 'common-room.html',
   DEBUG_OPEN_KEY: 'o'            // press to trigger the video without the model; set to null when done
