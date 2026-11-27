@@ -41,7 +41,7 @@ const CONFIG = {
   AMBIENT_VOLUME: 0.5,
   WHOOSH_VOLUME: 1,
   WHOOSH_AT: 2,                  // seconds into the video
-  MODEL_URL: './',               // folder holding model.json + metadata.json + weights.bin
+  MODEL_URL: 'https://github.com/sumo900/secret-clubroom/blob/main/',               // folder holding model.json + metadata.json + weights.bin
   KNOCK_LABEL: 'Class 2',          // exact class name of the knock in your Teachable Machine project
   THRESHOLD: 0.96,               // 96% confidence
   NEXT_PAGE: 'common-room.html',
@@ -70,10 +70,18 @@ function fadeAudio(a, to, ms) {
 /* ===== ambient music (retried on first interaction if the browser blocks autoplay) ===== */
 let ambientOn = false;
 function startAmbient() {
-  if (ambientOn) return;
-  ambient.play().then(() => { ambientOn = true; fadeAudio(ambient, CONFIG.AMBIENT_VOLUME, 3000); }).catch(() => {});
+  if (ambientOn || ambient.ended) return;
+  ambient.play()
+    .then(() => {
+      ambientOn = true;
+      fadeAudio(ambient, CONFIG.AMBIENT_VOLUME, 3000);
+      if (typeof log === 'function') log('ambient started');
+    })
+    .catch(err => {
+      if (typeof log === 'function') log('ambient error: ' + err.name + ' - ' + err.message);
+    });
 }
-
+  
 /* ===== knock recognition (Teachable Machine audio model) ===== */
 let rec, listening = false;
 async function startListening() {
